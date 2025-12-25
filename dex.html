@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no"/>
+<title>🎄 Premium 3D Christmas Experience – Final Release</title>
+<style>
+  body { margin:0; overflow:hidden; background:#05070d; touch-action:none; }
+  #hint{
+    position:fixed; bottom:18px; left:50%; transform:translateX(-50%);
+    color:#fff; font-family:system-ui; opacity:.7; font-size:14px;
+  }
+  #ui{
+    position:fixed; top:18px; left:50%; transform:translateX(-50%);
+    display:flex; gap:8px;
+  }
+  input{
+    padding:8px 10px; border-radius:14px; border:none; outline:none;
+  }
+  button{
+    padding:8px 12px; border-radius:14px; border:none;
+    background:#ffffff22; color:#fff; cursor:pointer;
+  }
+</style>
+</head>
+<body>
+<div id="hint">Tap / Click the 🎁 to begin</div>
+<div id="ui">
+  <input id="nameInput" placeholder="Enter name" />
+  <button id="replay">Replay</button>
+</div>
+
+<script type="module">
+import * as THREE from 'https://unpkg.com/three@0.152.2/build/three.module.js';
+import { GLTFLoader } from 'https://unpkg.com/three@0.152.2/examples/jsm/loaders/GLTFLoader.js';
+import { EffectComposer } from 'https://unpkg.com/three@0.152.2/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'https://unpkg.com/three@0.152.2/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'https://unpkg.com/three@0.152.2/examples/jsm/postprocessing/UnrealBloomPass.js';
+
+/******************** STATE ********************/
+let phase = 0; // 0 idle, 1 camera in, 2 open, 3 end
+let camT = 0;
+
+/******************** SCENE ********************/
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x05070d, 6, 40);
+
+const camera = new THREE.PerspectiveCamera(55, window.innerWidth/window.innerHeight, 0.1, 100);
+
+const camCurve = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(0,6,14),
+  new THREE.Vector3(0,5,10),
+  new THREE.Vector3(0,4,7),
+  new THREE.Vector3(0,3,6)
+]);
+
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(window.devicePixelRatio);
+document.body.appendChild(renderer.domElement);
+
+/******************** BLOOM ********************/
+const BLOOM_LAYER = 1;
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+composer.addPass(new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  1.1, 0.6, 0.85
+));
+
+/******************** LIGHT ********************/
+scene.add(new THREE.AmbientLight(0xffffff, 0.35));
+const key = new THREE.SpotLight(0xffd7a0, 2.5, 40, Math.PI/7);
+key.position.set(0, 12, 6);
+scene.add(key);
+
+/******************** FLOOR ********************/
+const floor = new THREE.Mesh(
+  new THREE.CircleGeometry(7, 64),
+  new THREE.MeshStandardMaterial({ color:0x0b132b, roughness:0.9 })
+);
+floor.rotation.x = -Math.PI/2;
+scene.add(floor);
+
+/******************** ENTRY GIFT ********************/
+const smallGift = new THREE.Mesh(
+  new THREE.BoxGeometry(0.6,0.6,0.6),
+  new THREE.MeshStandardMaterial({ color:0xff4d4d })
+);
+smallGift.position.set(0,2,0);
+scene.add(smallGift);
+
+/******************** LOAD MODELS ********************/
+const loader = new GLTFLoader();
+let santa, tree, present, lidPivot, textMesh;
+
+loader.load('./assets/Surprised Santa.glb', g => {
+  santa = g.scene; santa.scale.set(1.1,1.1,1.1);
+  santa.position.set(-3,0,-2); santa.visible=false; scene.add(santa);
+});
+
+loader.load('./assets/Christmas Tree.glb', g => {
+  tree = g.scene; tree.scale.set(2.2,2.2,2.2);
+  tree.position.set(3,0,-3); tree.visible=false; scene.add(tree);
+});
+
+loader.load('./assets/Present.glb', g => {
+  present = g.scene; present.visible=false;
+  const lid = new THREE.Mesh(new THREE.BoxGeometry(1.6,0.25,1.6), new THREE.MeshStandardMaterial({ color:0xe63946 }));
+  lidPivot = new THREE.Group(); lidPivot.position.set(0,1.2,0.8);
+  lid.position.z=-0.8; lidPivot.add(lid); present.add(lidPivot);
+  scene.add(present);
+});
+
+/******************** 3D TEXT ********************/
+function updateText(name){
+  if(textMesh) scene.remove(textMesh);
+  const geo = new THREE.BoxGeometry(3.5,0.6,0.2);
+  const mat = new THREE.MeshStandardMaterial({ color:0xffffff, emissive:0xffffff, emissiveIntensity:1 });
+  textMesh = new THREE.Mesh(geo, mat);
+  textMesh.layers.enable(BLOOM_LAYER);
+  textMesh.position.set(0,1,0);
+  scene.add(textMesh);
+}
+updateText('Merry Christmas');
+
+/******************** INTERACTION ********************/
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+function trigger(){
+  if(phase!==0) return;
+  phase=1; smallGift.visible=false;
+  santa.visible=tree.visible=present.visible=true;
+}
+window.addEventListener('click', e=>{
+  mouse.x=(e.clientX/window.innerWidth)*2-1;
+  mouse.y=-(e.clientY/window.innerHeight)*2+1;
+  raycaster.setFromCamera(mouse,camera);
+  if(raycaster.intersectObject(smallGift).length) trigger();
+});
+window.addEventListener('touchstart',()=>trigger());
+
+/******************** UI ********************/
+document.getElementById('replay').onclick = ()=>{
+  phase=0; camT=0;
+  smallGift.visible=true;
+  if(lidPivot) lidPivot.rotation.x=0;
+};
+document.getElementById('nameInput').onchange = e=>{
+  updateText(`Merry Christmas, ${e.target.value}`);
+};
+
+/******************** LOOP ********************/
+function animate(){
+  requestAnimationFrame(animate);
+
+  if(phase===0) smallGift.rotation.y+=0.02;
+
+  if(phase>=1 && camT<1){ camT+=0.005; camera.position.copy(camCurve.getPoint(camT)); }
+
+  if(phase===1 && camT>0.95) phase=2;
+
+  if(phase===2 && lidPivot.rotation.x>-Math.PI/2){
+    lidPivot.rotation.x-=0.02;
+    if(lidPivot.rotation.x<=-Math.PI/2) phase=3;
+  }
+
+  if(phase===3){ camera.position.x = Math.sin(Date.now()*0.0005)*6; camera.lookAt(0,2,0); }
+
+  if(santa) santa.position.y = Math.sin(Date.now()*0.002)*0.05;
+
+  composer.render();
+}
+animate();
+
+window.addEventListener('resize',()=>{
+  camera.aspect=window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth,window.innerHeight);
+  composer.setSize(window.innerWidth,window.innerHeight);
+});
+</script>
+</body>
+</html>
